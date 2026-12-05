@@ -31,6 +31,11 @@ export type ReserveResult =
   | { readonly _tag: "Denied"; readonly denial: Denial }
   /** The id is held already, with other quantities or labels, or by another key's app. */
   | { readonly _tag: "Conflict" }
+  /**
+   * Tidegate refused the request itself, before any budget decided: a revoked key, an unknown
+   * meter, a malformed request. A mistake in the workflow's setup, not Tidegate being away.
+   */
+  | { readonly _tag: "Refused"; readonly reason: string }
   /** Tidegate gave no decision: unreachable, overloaded, or an answer this action doesn't expect. */
   | { readonly _tag: "Unavailable"; readonly reason: string };
 
@@ -62,6 +67,10 @@ export async function reserve(tidegate: Tidegate, request: ReserveRequest): Prom
   }
   if (answer.status === 409 && tagOf(answer.body) === "ReservationConflict")
     return { _tag: "Conflict" };
+  // Every other 4xx but the load gate's 429 is Tidegate refusing the request as sent, which
+  // retrying, or waiting for Tidegate to come back, won't change.
+  if (answer.status >= 400 && answer.status < 500 && answer.status !== 429)
+    return { _tag: "Refused", reason: describeAnswer(answer) };
   return { _tag: "Unavailable", reason: describeAnswer(answer) };
 }
 

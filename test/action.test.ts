@@ -177,13 +177,24 @@ describe("when Tidegate gives no decision", () => {
     );
   });
 
-  it("treats an answer it doesn't expect, such as a revoked key, as no decision", async () => {
-    const f = await given({ faults: ["unauthorized"], env: { "INPUT_IF-UNAVAILABLE": "allow" } });
-    const result = await f.main();
+  it("fails the job when Tidegate refuses the request itself, even under if-unavailable: allow", async () => {
+    for (const fault of ["unauthorized", "unknown-meter"] as const) {
+      const f = await given({ faults: [fault], env: { "INPUT_IF-UNAVAILABLE": "allow" } });
+      const result = await f.main();
 
-    expect(result.exit).toBe("success");
-    expect(f.tidegate.received).toHaveLength(1);
-    expect(result.lines).toContainEqual(expect.stringMatching(/HTTP 401: Unauthorized/));
+      expect(result.exit).toBe("failure");
+      expect(f.tidegate.received).toHaveLength(1);
+      expect(result.lines).toContainEqual(
+        expect.stringMatching(
+          fault === "unauthorized" ? /HTTP 401: Unauthorized/ : /HTTP 422: UnknownMeter/,
+        ),
+      );
+      expect(result.lines).toContainEqual(
+        expect.stringContaining("whatever `if-unavailable` says"),
+      );
+      expect(result.state).toEqual({});
+      await f.close();
+    }
   });
 
   it("applies if-unavailable without calling Tidegate when no key is given, as for a fork", async () => {

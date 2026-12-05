@@ -413,6 +413,8 @@ async function reserve(tidegate, request) {
   }
   if (answer.status === 409 && tagOf(answer.body) === "ReservationConflict")
     return { _tag: "Conflict" };
+  if (answer.status >= 400 && answer.status < 500 && answer.status !== 429)
+    return { _tag: "Refused", reason: describeAnswer(answer) };
   return { _tag: "Unavailable", reason: describeAnswer(answer) };
 }
 function post(tidegate, resource, body) {
@@ -573,6 +575,12 @@ async function main({ runner: runner2, sleep }) {
       );
       outputs(false, reservationId, meter);
       return "success";
+    case "Refused":
+      runner2.error(
+        `Tidegate refused this job's reservation: ${result.reason}. Check the action's \`key\`, \`organization\` and \`meter\`; this fails the job whatever \`if-unavailable\` says, since it isn't Tidegate being unavailable.`
+      );
+      outputs(false, "", meter);
+      return "failure";
     case "Unavailable":
       return noDecision(`Tidegate gave no decision on this job. ${result.reason}`, meter);
   }
