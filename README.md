@@ -171,12 +171,15 @@ It applies when:
 - **no `key` is given.** GitHub gives no secrets to workflows started by pull requests from
   forks, or by Dependabot. With `allow`, those jobs run unmetered; with `deny`, they fail.
 - **Tidegate can't be reached**, or is overloaded, after retries over about seven seconds.
-- **Tidegate answers something unexpected**, such as a revoked key (401) or a meter your
-  organization doesn't define (`UnknownMeter`). The warning or error quotes Tidegate's answer.
+- **Tidegate answers something this action doesn't expect**, such as a server error. The
+  warning or error quotes Tidegate's answer.
 - **GitHub's API can't be reached** to read the job.
 
-It doesn't apply to mistakes in the workflow itself, which fail the job whatever it says: an
-invalid input, a token without `actions: read`, or a larger runner without a `meter`.
+It doesn't apply to mistakes in the setup, which fail the job whatever it says, since under
+`allow` they would turn metering off without anyone noticing: an invalid input, a token without
+`actions: read`, a larger runner without a `meter`, or Tidegate refusing the request itself, such
+as a revoked key (401) or a meter your organization doesn't define (`UnknownMeter`). The error
+quotes Tidegate's answer.
 
 Settling never fails a job. If the settlement can't be made, the action warns, and the
 reservation stays charged at its estimate, which is about the most the job could run when

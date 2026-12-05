@@ -7,7 +7,7 @@ import { isObject } from "../src/json.ts";
 // settlements, conflicts, one budget in units per meter, and the load gate's 429.
 
 /** A fault the next request meets instead of an answer. */
-export type Fault = "drop" | "unavailable" | "busy" | "unauthorized";
+export type Fault = "drop" | "unavailable" | "busy" | "unauthorized" | "unknown-meter";
 
 export interface MockTidegateOptions {
   readonly organization: string;
@@ -96,6 +96,8 @@ export async function startMockTidegate(options: MockTidegateOptions): Promise<M
         );
       case "unauthorized":
         return answer(401, { _tag: "Unauthorized", message: "The key is missing or revoked." });
+      case "unknown-meter":
+        return answer(422, { _tag: "UnknownMeter", message: "No such meter.", meter: "m" });
       case undefined:
         break;
     }

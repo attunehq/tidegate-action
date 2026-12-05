@@ -135,6 +135,14 @@ export async function main({ runner, sleep }: Deps): Promise<Exit> {
       );
       outputs(false, reservationId, meter);
       return "success";
+    case "Refused":
+      // A setup mistake, such as a revoked key or a meter the organization lacks, fails the job
+      // whatever `if-unavailable` says: under `allow` it would turn metering off unnoticed.
+      runner.error(
+        `Tidegate refused this job's reservation: ${result.reason}. Check the action's \`key\`, \`organization\` and \`meter\`; this fails the job whatever \`if-unavailable\` says, since it isn't Tidegate being unavailable.`,
+      );
+      outputs(false, "", meter);
+      return "failure";
     case "Unavailable":
       return noDecision(`Tidegate gave no decision on this job. ${result.reason}`, meter);
   }
