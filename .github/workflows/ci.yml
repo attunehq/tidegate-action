@@ -1,0 +1,118 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: package.json
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Format, lint, typecheck, test, and build `dist`.
+      - run: pnpm check
+      # The action runs the committed `dist`, so it must be what the source builds.
+      - name: Check dist is current
+        run: |
+          if [ -n "$(git status --porcelain -- dist)" ]; then
+            git status --porcelain -- dist
+            git diff -- dist | head -50
+            echo "::error::dist doesn't match the source: run pnpm build and commit dist."
+            exit 1
+          fi
+
+  # The action itself, on each of GitHub's standard runners, against a mock Tidegate on the
+  # runner: it finds its job, chooses the runner's meter, and reserves with the right labels.
+  e2e:
+    name: e2e (${{ matrix.case }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { case: linux, runner: ubuntu-latest, meter: github.actions-linux.minutes }
+          - { case: linux-arm, runner: ubuntu-24.04-arm, meter: github.actions-linux-arm.minutes }
+          - { case: linux-slim, runner: ubuntu-slim, meter: github.actions-linux-slim.minutes }
+          - { case: windows, runner: windows-latest, meter: github.actions-windows.minutes }
+          - { case: windows-arm, runner: windows-11-arm, meter: github.actions-windows-arm.minutes }
+          - { case: macos, runner: macos-latest, meter: github.actions-macos.minutes }
+          # Without `job.check_run_id`, as on GitHub Enterprise Server: found by its runner.
+          - {
+              case: by-runner,
+              runner: ubuntu-latest,
+              meter: github.actions-linux.minutes,
+              by-runner: true,
+            }
+          # This repository is public, so standard minutes are free and go unmetered.
+          - { case: free, runner: ubuntu-latest, meter: github.actions-linux.minutes, free: true }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: package.json
+      - name: Start a mock Tidegate
+        run: |
+          nohup node test/e2e-server.ts "$RUNNER_TEMP/tidegate-url" "$RUNNER_TEMP/tidegate-log" > "$RUNNER_TEMP/tidegate-out" 2>&1 &
+          for _ in $(seq 50); do [ -s "$RUNNER_TEMP/tidegate-url" ] && break; sleep 0.2; done
+          cat "$RUNNER_TEMP/tidegate-out"
+          echo "TIDEGATE_URL=$(cat "$RUNNER_TEMP/tidegate-url")" >> "$GITHUB_ENV"
+      - id: by-id
+        if: ${{ !matrix.by-runner }}
+        uses: ./
+        with:
+          organization: org_e2e
+          key: tg_e2e
+          url: ${{ env.TIDEGATE_URL }}
+          minutes: 5
+          if-unavailable: deny
+          count-free-minutes: ${{ !matrix.free }}
+          labels: suite=e2e
+      - id: by-runner
+        if: ${{ matrix.by-runner }}
+        uses: ./
+        with:
+          organization: org_e2e
+          key: tg_e2e
+          url: ${{ env.TIDEGATE_URL }}
+          minutes: 5
+          if-unavailable: deny
+          count-free-minutes: true
+          labels: suite=e2e
+          job-id: ""
+      - name: Check what the action reserved
+        run: node test/e2e-check.ts "$RUNNER_TEMP/tidegate-log"
+        env:
+          JOB_ID: ${{ job.check_run_id }}
+          EXPECT_RESERVED: ${{ !matrix.free }}
+          EXPECT_METER: ${{ matrix.meter }}
+          EXPECT_JOB_NAME: e2e (${{ matrix.case }})
+          OUTPUT_RESERVED: ${{ steps.by-id.outputs.reserved || steps.by-runner.outputs.reserved }}
+          OUTPUT_METER: ${{ steps.by-id.outputs.meter || steps.by-runner.outputs.meter }}
+          OUTPUT_RESERVATION_ID: ${{ steps.by-id.outputs.reservation-id || steps.by-runner.outputs.reservation-id }}

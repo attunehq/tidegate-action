@@ -1,0 +1,30 @@
+{
+  "name": "tidegate-action",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Meter and cap GitHub Actions minutes with Tidegate budgets.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "build": "esbuild main=src/bin/main.ts post=src/bin/post.ts --bundle --platform=node --target=node24 --format=esm --out-extension:.js=.mjs --outdir=dist --legal-comments=none",
+    "check": "pnpm run fmt:check && pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build",
+    "fmt": "oxfmt",
+    "fmt:check": "oxfmt --check",
+    "lint": "oxlint",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "esbuild": "0.28.2",
+    "oxfmt": "0.74.0",
+    "oxlint": "1.89.0",
+    "oxlint-tsgolint": "7.0.2004",
+    "typescript": "7.0.2",
+    "vitest": "5.0.5"
+  },
+  "engines": {
+    "node": "24.x"
+  },
+  "packageManager": "pnpm@12.14.0"
+}
