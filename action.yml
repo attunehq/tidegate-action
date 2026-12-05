@@ -1,0 +1,67 @@
+name: Tidegate budget for Actions minutes
+description: Reserve each job's GitHub Actions minutes against Tidegate budgets, and stop the workflow when a budget is spent.
+author: Attune
+branding:
+  icon: clock
+  color: blue
+
+inputs:
+  organization:
+    description: Your Tidegate organization's id, `org_...`. The Keys page in Tidegate's Settings shows it.
+    required: true
+  key:
+    description: >-
+      A Tidegate spender key, from a secret. It may be empty, as it is in pull requests from forks;
+      `if-unavailable` says what happens then.
+    required: false
+    default: ""
+  minutes:
+    description: >-
+      The job's estimated minutes, which the reservation holds until the job ends and settles it.
+      Set the job's `timeout-minutes` to the same number.
+    required: true
+  if-unavailable:
+    description: >-
+      `allow` or `deny`: whether the job continues unmetered or fails when Tidegate can't be
+      reached, gives no decision, or no `key` is given. There is no default; choose for each workflow.
+    required: true
+  meter:
+    description: >-
+      The Tidegate meter to charge. Leave it empty to choose from the runner: needed for larger
+      runners other than macOS, such as `github.linux-4-core.minutes`.
+    required: false
+    default: ""
+  labels:
+    description: Extra labels for budgets to match, one `key=value` per line, at most 10.
+    required: false
+    default: ""
+  count-free-minutes:
+    description: Meter standard runners in public repositories too, which GitHub doesn't bill.
+    required: false
+    default: "false"
+  url:
+    description: Tidegate's address.
+    required: false
+    default: https://tidegate.attune.inc
+  github-token:
+    description: "A token that can read the run's jobs. The job's own needs `permissions: actions: read`."
+    required: false
+    default: ${{ github.token }}
+  job-id:
+    description: The current job's id. Leave it unset; it defaults to the job's own.
+    required: false
+    default: ${{ job.check_run_id }}
+
+outputs:
+  reserved:
+    description: "`true` when the action reserved the job's minutes and will settle them when the job ends."
+  reservation-id:
+    description: The reservation's id, `github-actions:<job id>`, or empty when the job wasn't metered.
+  meter:
+    description: The meter the job's minutes count against, or empty when none was chosen.
+
+runs:
+  using: node24
+  main: dist/main.mjs
+  post: dist/post.mjs
+  post-if: always()

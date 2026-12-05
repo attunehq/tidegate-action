@@ -1,0 +1,3 @@
+allowBuilds:
+  # The bundler: its postinstall verifies its platform binary.
+  esbuild: true
