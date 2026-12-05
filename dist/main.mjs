@@ -482,6 +482,19 @@ async function main({ runner: runner2, sleep }) {
     outputs(false, "", meter2);
     return "success";
   };
+  const noDecision = (reason, meter2) => {
+    outputs(false, "", meter2);
+    switch (inputs.ifUnavailable) {
+      case "allow":
+        runner2.warning(
+          `${reason} This job continues unmetered, as \`if-unavailable: allow\` says.`
+        );
+        return "success";
+      case "deny":
+        runner2.error(`${reason} This job fails, as \`if-unavailable: deny\` says.`);
+        return "failure";
+    }
+  };
   if (inputs.meter === null && runner2.env.RUNNER_ENVIRONMENT === "self-hosted") {
     runner2.notice(
       "This job runs on a self-hosted runner, whose minutes GitHub doesn't bill, so it isn't metered. Set `meter` to meter it anyway."
@@ -495,12 +508,7 @@ async function main({ runner: runner2, sleep }) {
       runner2.error(`Couldn't read this job from GitHub. ${lookup.reason}`);
       return "failure";
     case "Unavailable":
-      return unavailable(
-        runner2,
-        inputs,
-        `Couldn't read this job from GitHub. ${lookup.reason}`,
-        outputs
-      );
+      return noDecision(`Couldn't read this job from GitHub. ${lookup.reason}`, inputs.meter ?? "");
     case "Found":
       break;
   }
@@ -529,11 +537,9 @@ async function main({ runner: runner2, sleep }) {
     return unmetered(meter);
   }
   if (inputs.key === null) {
-    return unavailable(
-      runner2,
-      inputs,
+    return noDecision(
       "No Tidegate `key` was given. GitHub gives no secrets to workflows that pull requests from forks start, among others.",
-      outputs
+      meter
     );
   }
   const reservationId = `github-actions:${job.id}`;
@@ -568,23 +574,7 @@ async function main({ runner: runner2, sleep }) {
       outputs(false, reservationId, meter);
       return "success";
     case "Unavailable":
-      return unavailable(
-        runner2,
-        inputs,
-        `Tidegate gave no decision on this job. ${result.reason}`,
-        outputs
-      );
-  }
-}
-function unavailable(runner2, inputs, reason, outputs) {
-  outputs(false, "", inputs.meter ?? "");
-  switch (inputs.ifUnavailable) {
-    case "allow":
-      runner2.warning(`${reason} This job continues unmetered, as \`if-unavailable: allow\` says.`);
-      return "success";
-    case "deny":
-      runner2.error(`${reason} This job fails, as \`if-unavailable: deny\` says.`);
-      return "failure";
+      return noDecision(`Tidegate gave no decision on this job. ${result.reason}`, meter);
   }
 }
 function denialSummary(denial, meter, minutes) {

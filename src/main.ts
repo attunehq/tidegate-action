@@ -1,5 +1,5 @@
 import { findJob, isPublic } from "./github.ts";
-import { type Inputs, parseInputs } from "./inputs.ts";
+import { parseInputs } from "./inputs.ts";
 import { githubLabels } from "./labels.ts";
 import { chooseMeter, FREE_FOR_PUBLIC } from "./meter.ts";
 import type { Exit, Runner } from "./runner.ts";
@@ -37,6 +37,20 @@ export async function main({ runner, sleep }: Deps): Promise<Exit> {
     outputs(false, "", meter);
     return "success";
   };
+  /** Tidegate couldn't decide on the job: continue unmetered, or fail, as the workflow chose. */
+  const noDecision = (reason: string, meter: string): Exit => {
+    outputs(false, "", meter);
+    switch (inputs.ifUnavailable) {
+      case "allow":
+        runner.warning(
+          `${reason} This job continues unmetered, as \`if-unavailable: allow\` says.`,
+        );
+        return "success";
+      case "deny":
+        runner.error(`${reason} This job fails, as \`if-unavailable: deny\` says.`);
+        return "failure";
+    }
+  };
 
   if (inputs.meter === null && runner.env.RUNNER_ENVIRONMENT === "self-hosted") {
     runner.notice(
@@ -52,12 +66,7 @@ export async function main({ runner, sleep }: Deps): Promise<Exit> {
       runner.error(`Couldn't read this job from GitHub. ${lookup.reason}`);
       return "failure";
     case "Unavailable":
-      return unavailable(
-        runner,
-        inputs,
-        `Couldn't read this job from GitHub. ${lookup.reason}`,
-        outputs,
-      );
+      return noDecision(`Couldn't read this job from GitHub. ${lookup.reason}`, inputs.meter ?? "");
     case "Found":
       break;
   }
@@ -89,11 +98,9 @@ export async function main({ runner, sleep }: Deps): Promise<Exit> {
   }
 
   if (inputs.key === null) {
-    return unavailable(
-      runner,
-      inputs,
+    return noDecision(
       "No Tidegate `key` was given. GitHub gives no secrets to workflows that pull requests from forks start, among others.",
-      outputs,
+      meter,
     );
   }
 
@@ -129,30 +136,7 @@ export async function main({ runner, sleep }: Deps): Promise<Exit> {
       outputs(false, reservationId, meter);
       return "success";
     case "Unavailable":
-      return unavailable(
-        runner,
-        inputs,
-        `Tidegate gave no decision on this job. ${result.reason}`,
-        outputs,
-      );
-  }
-}
-
-/** Tidegate couldn't decide on the job: continue unmetered, or fail, as the workflow chose. */
-function unavailable(
-  runner: Runner,
-  inputs: Inputs,
-  reason: string,
-  outputs: (reserved: boolean, reservationId: string, meter: string) => void,
-): Exit {
-  outputs(false, "", inputs.meter ?? "");
-  switch (inputs.ifUnavailable) {
-    case "allow":
-      runner.warning(`${reason} This job continues unmetered, as \`if-unavailable: allow\` says.`);
-      return "success";
-    case "deny":
-      runner.error(`${reason} This job fails, as \`if-unavailable: deny\` says.`);
-      return "failure";
+      return noDecision(`Tidegate gave no decision on this job. ${result.reason}`, meter);
   }
 }
 

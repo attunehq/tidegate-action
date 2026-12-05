@@ -195,6 +195,7 @@ describe("when Tidegate gives no decision", () => {
       const result = await f.main();
       expect(result.exit).toBe(exit);
       expect(result.lines).toContainEqual(expect.stringContaining("No Tidegate `key` was given"));
+      expect(result.outputs).toEqual({ reserved: "false", "reservation-id": "", meter: LINUX });
       expect(f.tidegate.received).toEqual([]);
       await f.close();
       fixture = null;
