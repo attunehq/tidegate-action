@@ -21,13 +21,29 @@ describe("chooseMeter", () => {
     [standard("macOS", "X64", "macos-latest-large"), "github.macos-l.minutes"],
     [standard("macOS", "ARM64", "macos-15-xlarge"), "github.macos-xl.minutes"],
     [standard("macOS", "ARM64", "macos-latest-xlarge"), "github.macos-xl.minutes"],
+    // GitHub sometimes hasn't reported the job's runner group as it starts: its labels decide.
+    [{ ...standard("Linux", "X64", "ubuntu-latest"), group: null }, "github.actions-linux.minutes"],
+    [{ ...standard("Linux", "X64", "ubuntu-24.04"), group: "" }, "github.actions-linux.minutes"],
+    [
+      { ...standard("Linux", "ARM64", "ubuntu-24.04-arm"), group: null },
+      "github.actions-linux-arm.minutes",
+    ],
+    [
+      { ...standard("Windows", "X64", "windows-2025"), group: null },
+      "github.actions-windows.minutes",
+    ],
+    [{ ...standard("macOS", "ARM64", "macos-26-xlarge"), group: null }, "github.macos-xl.minutes"],
   ])("meters %o on %s", (facts, meter) => {
     expect(chooseMeter(facts)).toEqual({ _tag: "Meter", meter });
   });
 
   it.each([
     [{ ...standard("Linux", "X64", "ubuntu-latest-l"), group: "Default" }],
-    [{ ...standard("Linux", "X64", "ubuntu-latest"), group: null }],
+    // Unreported, and labels no standard runner has: a larger runner's, or a self-hosted one's.
+    [{ ...standard("Linux", "X64", "ubuntu-latest-l"), group: null }],
+    [{ ...standard("Linux", "X64", "self-hosted", "linux"), group: "" }],
+    [{ ...standard("macOS", "ARM64", "xcode-27-xlarge"), group: null }],
+    [{ ...standard("Linux", "X64"), group: null }],
     [standard("Linux", "ARM", "ubuntu-latest")],
     [standard("FreeBSD", "X64", "freebsd")],
   ])("asks for a meter for %o", (facts) => {

@@ -4,7 +4,10 @@ export interface RunnerFacts {
   readonly os: string;
   /** `RUNNER_ARCH`: `X64` or `ARM64`. */
   readonly arch: string;
-  /** The job's runner group, from the jobs API; GitHub's standard runners are in `GitHub Actions`. */
+  /**
+   * The job's runner group, from the jobs API; GitHub's standard runners are in `GitHub Actions`.
+   * Null or empty when GitHub hasn't reported it yet, as it sometimes hasn't when the job starts.
+   */
   readonly group: string | null;
   /** The job's `runs-on` labels, from the jobs API. */
   readonly labels: readonly string[];
@@ -16,6 +19,14 @@ export type MeterChoice =
 
 /** The runner group of GitHub's standard hosted runners, and of its macOS larger runners. */
 const STANDARD_GROUP = "GitHub Actions";
+
+/**
+ * GitHub's own labels for its standard hosted runners (and its macOS larger runners), which no
+ * larger or self-hosted runner can take: `ubuntu-latest`, `ubuntu-24.04-arm`, `windows-2025`,
+ * `windows-11-arm`, `macos-15-xlarge`, and the like.
+ */
+const STANDARD_LABEL =
+  /^(ubuntu-(latest|slim|\d{2}\.\d{2})(-arm)?|windows-(latest|\d{2,4})(-arm)?|macos-(latest|\d{2})(-intel|-large|-xlarge)?)$/;
 
 /** Tidegate's meter for a GitHub runner SKU, as GitHub's billing names it. */
 export function meterOf(sku: string): string {
@@ -47,7 +58,12 @@ export function chooseMeter(facts: RunnerFacts): MeterChoice {
     _tag: "Unknown",
     reason: `${what}, so the action can't tell which of GitHub's runner SKUs bills it. Set \`meter\` to its Tidegate meter, such as \`github.linux-4-core.minutes\` for a 4-core Linux larger runner.`,
   });
-  if (facts.group !== STANDARD_GROUP) {
+  // A group GitHub hasn't reported yet says nothing; the labels decide, as only GitHub's standard
+  // runners answer to its own labels.
+  const unreported = facts.group === null || facts.group === "";
+  const standardLabels =
+    facts.labels.length > 0 && facts.labels.every((label) => STANDARD_LABEL.test(label));
+  if (unreported ? !standardLabels : facts.group !== STANDARD_GROUP) {
     return unknown(
       `This job runs in the runner group "${facts.group ?? "none"}", not GitHub's standard "${STANDARD_GROUP}" group: it's likely a larger runner`,
     );

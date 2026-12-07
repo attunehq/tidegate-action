@@ -351,6 +351,7 @@ function workflowPath(workflowRef, repository) {
 
 // src/meter.ts
 var STANDARD_GROUP = "GitHub Actions";
+var STANDARD_LABEL = /^(ubuntu-(latest|slim|\d{2}\.\d{2})(-arm)?|windows-(latest|\d{2,4})(-arm)?|macos-(latest|\d{2})(-intel|-large|-xlarge)?)$/;
 function meterOf(sku) {
   return `github.${sku.replaceAll("_", "-")}.minutes`;
 }
@@ -369,7 +370,9 @@ function chooseMeter(facts) {
     _tag: "Unknown",
     reason: `${what}, so the action can't tell which of GitHub's runner SKUs bills it. Set \`meter\` to its Tidegate meter, such as \`github.linux-4-core.minutes\` for a 4-core Linux larger runner.`
   });
-  if (facts.group !== STANDARD_GROUP) {
+  const unreported = facts.group === null || facts.group === "";
+  const standardLabels = facts.labels.length > 0 && facts.labels.every((label) => STANDARD_LABEL.test(label));
+  if (unreported ? !standardLabels : facts.group !== STANDARD_GROUP) {
     return unknown(
       `This job runs in the runner group "${facts.group ?? "none"}", not GitHub's standard "${STANDARD_GROUP}" group: it's likely a larger runner`
     );
