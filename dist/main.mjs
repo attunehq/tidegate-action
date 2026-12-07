@@ -102,6 +102,7 @@ function stringRecordField(object, key) {
 }
 
 // src/github.ts
+var LOOKS = [0, 2e3, 3e3, 5e3, 8e3, 12e3];
 async function findJob(github, jobId) {
   const repository = github.env.GITHUB_REPOSITORY ?? "";
   if (jobId !== null) {
@@ -117,8 +118,8 @@ async function findJob(github, jobId) {
   const runnerName = github.env.RUNNER_NAME ?? "";
   const runId = github.env.GITHUB_RUN_ID ?? "";
   const attempt = github.env.GITHUB_RUN_ATTEMPT ?? "1";
-  for (let look = 0; look < 3; look += 1) {
-    if (look > 0) await github.sleep(2e3);
+  for (const wait of LOOKS) {
+    if (wait > 0) await github.sleep(wait);
     for (let page = 1; ; page += 1) {
       const answer = await get(
         github,
@@ -351,6 +352,7 @@ function workflowPath(workflowRef, repository) {
 
 // src/meter.ts
 var STANDARD_GROUP = "GitHub Actions";
+var STANDARD_LABEL = /^(ubuntu-(latest|slim|\d{2}\.\d{2})(-arm)?|windows-(latest|\d{2,4})(-arm)?|macos-(latest|\d{2})(-intel|-large|-xlarge)?)$/;
 function meterOf(sku) {
   return `github.${sku.replaceAll("_", "-")}.minutes`;
 }
@@ -369,7 +371,9 @@ function chooseMeter(facts) {
     _tag: "Unknown",
     reason: `${what}, so the action can't tell which of GitHub's runner SKUs bills it. Set \`meter\` to its Tidegate meter, such as \`github.linux-4-core.minutes\` for a 4-core Linux larger runner.`
   });
-  if (facts.group !== STANDARD_GROUP) {
+  const unreported = facts.group === null || facts.group === "";
+  const standardLabels = facts.labels.length > 0 && facts.labels.every((label) => STANDARD_LABEL.test(label));
+  if (unreported ? !standardLabels : facts.group !== STANDARD_GROUP) {
     return unknown(
       `This job runs in the runner group "${facts.group ?? "none"}", not GitHub's standard "${STANDARD_GROUP}" group: it's likely a larger runner`
     );
