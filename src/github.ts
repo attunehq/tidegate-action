@@ -29,6 +29,9 @@ export interface GitHub {
   readonly sleep: (milliseconds: number) => Promise<void>;
 }
 
+/** How long to wait before each look for the job on this runner, about half a minute in all. */
+const LOOKS = [0, 2_000, 3_000, 5_000, 8_000, 12_000];
+
 /**
  * Finds the job this step runs in: by its id when `job.check_run_id` gave one, else as the job
  * of this run attempt that is in progress on this runner, since a runner runs one job at a time.
@@ -51,10 +54,11 @@ export async function findJob(github: GitHub, jobId: number | null): Promise<Job
   const runnerName = github.env.RUNNER_NAME ?? "";
   const runId = github.env.GITHUB_RUN_ID ?? "";
   const attempt = github.env.GITHUB_RUN_ATTEMPT ?? "1";
-  // The job is listed as in progress on its runner by the time its first step runs; looking
-  // again covers the API catching up.
-  for (let look = 0; look < 3; look += 1) {
-    if (look > 0) await github.sleep(2_000);
+  // The job is listed as in progress on its runner by the time its first step runs, though
+  // GitHub's API can take tens of seconds to say so; looking again, longer each time, covers it
+  // catching up.
+  for (const wait of LOOKS) {
+    if (wait > 0) await github.sleep(wait);
     for (let page = 1; ; page += 1) {
       const answer = await get(
         github,

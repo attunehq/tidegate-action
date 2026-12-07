@@ -102,6 +102,7 @@ function stringRecordField(object, key) {
 }
 
 // src/github.ts
+var LOOKS = [0, 2e3, 3e3, 5e3, 8e3, 12e3];
 async function findJob(github, jobId) {
   const repository = github.env.GITHUB_REPOSITORY ?? "";
   if (jobId !== null) {
@@ -117,8 +118,8 @@ async function findJob(github, jobId) {
   const runnerName = github.env.RUNNER_NAME ?? "";
   const runId = github.env.GITHUB_RUN_ID ?? "";
   const attempt = github.env.GITHUB_RUN_ATTEMPT ?? "1";
-  for (let look = 0; look < 3; look += 1) {
-    if (look > 0) await github.sleep(2e3);
+  for (const wait of LOOKS) {
+    if (wait > 0) await github.sleep(wait);
     for (let page = 1; ; page += 1) {
       const answer = await get(
         github,
