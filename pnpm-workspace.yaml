@@ -1,3 +1,5 @@
 allowBuilds:
   # The bundler: its postinstall verifies its platform binary.
   esbuild: true
+minimumReleaseAgeExclude:
+  - "@types/node@24.19.5"
